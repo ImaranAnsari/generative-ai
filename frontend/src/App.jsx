@@ -313,7 +313,7 @@ function App() {
           onSelectConversation={selectConversation}
         />
 
-        <main className="relative flex min-w-0 flex-1 flex-col bg-[var(--main-bg)]">
+        <main className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--main-bg)]">
           <ChatHeader
             isDark={isDark}
             onNewChat={startNewChat}

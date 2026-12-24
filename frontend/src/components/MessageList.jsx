@@ -1,6 +1,27 @@
+import { useEffect, useRef } from 'react'
+
 function MessageList({ messages }) {
+  const listRef = useRef(null)
+  const shouldFollowRef = useRef(true)
+
+  useEffect(() => {
+    const list = listRef.current
+    if (list && shouldFollowRef.current) list.scrollTop = list.scrollHeight
+  }, [messages])
+
+  const handleScroll = (event) => {
+    const list = event.currentTarget
+    shouldFollowRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < 80
+  }
+
   return (
-    <div className="flex flex-1 flex-col justify-end gap-3 overflow-y-auto px-4 py-6">
+    <div
+      ref={listRef}
+      onScroll={handleScroll}
+      tabIndex={0}
+      aria-label="Conversation messages"
+      className="min-h-0 flex flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-6"
+    >
       {messages.map((message) => (
         <div
           key={message.id}
