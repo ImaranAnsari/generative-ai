@@ -40,12 +40,23 @@ workers during shutdown. OpenAI is preferred when its key is configured; failed
 requests fall back to Groq when `GROQ_API_KEY` is set. The default Groq model is
 `openai/gpt-oss-20b`.
 
+Shared MongoDB rate limits default to 30 authentication requests per IP per 15
+minutes and 20 chat requests per IP per minute. Set `AUTH_RATE_LIMIT_MAX`,
+`AUTH_RATE_LIMIT_WINDOW_MS`, `CHAT_RATE_LIMIT_MAX`, and
+`CHAT_RATE_LIMIT_WINDOW_MS` to change those limits. When an IP exceeds a limit
+again after its previous lockout expires, its next lockout doubles. Penalties
+start at that route's normal rate-limit window, cap at 6 hours by default, and
+reset after 24 hours without another violation. Set
+`RATE_LIMIT_PENALTY_MAX_MS` or `RATE_LIMIT_PENALTY_RESET_MS` to change the cap
+or reset period. Attempts during an active lockout do not extend it.
+
 Clustering uses all cores on one host; it does not by itself guarantee 10,000
 requests per second. Benchmark with the target hardware and workload, and scale
 multiple instances behind a load balancer as needed. Each worker opens its own
-MongoDB connection pool, and the built-in in-memory rate limiters are per
-worker, so production multi-instance deployments need capacity planning and a
-shared rate-limit store or gateway.
+MongoDB connection pool. Auth and chat limits use atomic counters in MongoDB,
+so quotas are shared across workers and instances. This adds a MongoDB write to
+each limited request; for very high request rates, benchmark the database and
+consider a dedicated Redis rate-limit store or gateway.
 Never expose provider keys or the JWT secret to frontend code or commit `.env`.
 
 Backend code is organized under `src/models` (Mongoose schemas),

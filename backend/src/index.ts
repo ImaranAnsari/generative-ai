@@ -9,6 +9,7 @@ import authRouter from './routes/auth.js'
 import chatRouter from './routes/chat.js'
 import conversationsRouter from './routes/conversations.js'
 import { connectToDatabase } from './services/database.js'
+import { MongoRateLimitStore } from './services/mongoRateLimitStore.js'
 
 const openAiApiKey = process.env.OPENAI_API_KEY?.trim()
 const groqApiKey = process.env.GROQ_API_KEY?.trim()
@@ -24,6 +25,21 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
 
 const app = express()
 const port = Number(process.env.PORT ?? 3001)
+
+function positiveIntegerSetting(name: string, defaultValue: number) {
+  const configured = process.env[name]?.trim()
+  if (!configured) return defaultValue
+  const value = Number(configured)
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error(`${name} must be a positive integer.`)
+  }
+  return value
+}
+
+const authRateLimitWindowMs = positiveIntegerSetting('AUTH_RATE_LIMIT_WINDOW_MS', 15 * 60_000)
+const authRateLimitMax = positiveIntegerSetting('AUTH_RATE_LIMIT_MAX', 30)
+const chatRateLimitWindowMs = positiveIntegerSetting('CHAT_RATE_LIMIT_WINDOW_MS', 60_000)
+const chatRateLimitMax = positiveIntegerSetting('CHAT_RATE_LIMIT_MAX', 20)
 
 app.set('trust proxy', 1)
 app.use(helmet())
@@ -41,8 +57,9 @@ app.get('/api/health', (_request, response) => {
 app.use(
   '/api/auth',
   rateLimit({
-    windowMs: 15 * 60_000,
-    limit: 30,
+    windowMs: authRateLimitWindowMs,
+    limit: authRateLimitMax,
+    store: new MongoRateLimitStore('auth'),
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     message: { error: 'Too many authentication requests. Please try again later.' },
@@ -54,8 +71,9 @@ app.use('/api/conversations', conversationsRouter)
 app.use(
   '/api/chat',
   rateLimit({
-    windowMs: 60_000,
-    limit: 20,
+    windowMs: chatRateLimitWindowMs,
+    limit: chatRateLimitMax,
+    store: new MongoRateLimitStore('chat'),
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     message: { error: 'Too many chat requests. Please try again shortly.' },
