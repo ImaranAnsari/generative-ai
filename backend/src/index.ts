@@ -4,6 +4,7 @@ import express from 'express'
 import type { ErrorRequestHandler } from 'express'
 import rateLimit from 'express-rate-limit'
 import helmet from 'helmet'
+import mongoose from 'mongoose'
 import authRouter from './routes/auth.js'
 import chatRouter from './routes/chat.js'
 import conversationsRouter from './routes/conversations.js'
@@ -73,4 +74,24 @@ const errorHandler: ErrorRequestHandler = (error, _request, response, next) => {
 app.use(errorHandler)
 
 await connectToDatabase()
-app.listen(port, () => console.log(`Chat API listening on port ${port}`))
+const server = app.listen(port, () => console.log(`Chat API listening on port ${port}`))
+
+let isShuttingDown = false
+function shutdown(signal: NodeJS.Signals) {
+  if (isShuttingDown) return
+  isShuttingDown = true
+  console.log(`Received ${signal}; draining API worker.`)
+
+  const timeout = setTimeout(() => {
+    server.closeAllConnections()
+  }, Number(process.env.WORKER_SHUTDOWN_TIMEOUT_MS ?? 30_000))
+  timeout.unref()
+
+  server.close(() => {
+    clearTimeout(timeout)
+    void mongoose.disconnect().finally(() => process.exit(0))
+  })
+}
+
+process.once('SIGINT', shutdown)
+process.once('SIGTERM', shutdown)

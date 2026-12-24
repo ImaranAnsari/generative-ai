@@ -30,10 +30,22 @@ Chat replies use Server-Sent Events with `start`, `delta`, `done`, and `error`
 events. Chat requests accept a `message` and optional `conversationId`; the API
 loads the latest 30 saved messages for model context.
 
-`OPENAI_MODEL`, `GROQ_MODEL`, `PORT`, `CORS_ORIGIN`, and `MONGODB_DATABASE` can
-be customized through environment variables. OpenAI is preferred when its key
-is configured; failed requests fall back to Groq when `GROQ_API_KEY` is set.
-The default Groq model is `openai/gpt-oss-20b`.
+`OPENAI_MODEL`, `GROQ_MODEL`, `PORT`, `CORS_ORIGIN`, `MONGODB_DATABASE`,
+`API_WORKERS`, `CLUSTER_SHUTDOWN_TIMEOUT_MS`, and
+`WORKER_SHUTDOWN_TIMEOUT_MS` can be customized through environment variables.
+The cluster starts one worker per CPU available to Node.js by default. Set
+`API_WORKERS` to an integer from 1 to 128 to choose a worker count. The
+supervisor restarts crashed workers with a capped backoff and gracefully drains
+workers during shutdown. OpenAI is preferred when its key is configured; failed
+requests fall back to Groq when `GROQ_API_KEY` is set. The default Groq model is
+`openai/gpt-oss-20b`.
+
+Clustering uses all cores on one host; it does not by itself guarantee 10,000
+requests per second. Benchmark with the target hardware and workload, and scale
+multiple instances behind a load balancer as needed. Each worker opens its own
+MongoDB connection pool, and the built-in in-memory rate limiters are per
+worker, so production multi-instance deployments need capacity planning and a
+shared rate-limit store or gateway.
 Never expose provider keys or the JWT secret to frontend code or commit `.env`.
 
 Backend code is organized under `src/models` (Mongoose schemas),
